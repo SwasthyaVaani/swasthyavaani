@@ -230,3 +230,4 @@ node_modules/
 .DS_Store
 playwright-report/
 test-results/
+/docs/demo/SwasthyaVaani-Demo.mp4
