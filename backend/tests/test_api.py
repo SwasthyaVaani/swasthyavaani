@@ -48,6 +48,14 @@ def configured_client(handler, **overrides):
     return api_client(settings(gemini_api_key=GEMINI_KEY, **overrides), handler)
 
 
+def generated(answer, language, urgent=False):
+    text = json.dumps({"answer": answer, "answer_language": language, "needs_urgent_help": urgent})
+    return httpx.Response(200, json={"candidates": [{
+        "finishReason": "STOP",
+        "content": {"parts": [{"text": "internal reasoning", "thought": True}, {"text": text}]},
+    }]})
+
+
 async def test_health_and_info(unconfigured):
     health = await unconfigured.get("/api/v1/health")
     assert health.status_code == 200
@@ -56,15 +64,25 @@ async def test_health_and_info(unconfigured):
     info = await unconfigured.get("/api/v1/info")
     assert info.status_code == 200
     assert info.json()["product"] == "SwasthyaVaani"
-    assert info.json()["languages"] == [{"code": "hi-IN", "name": "हिन्दी"}]
+    assert info.json()["languages"] == [
+        {"code": "en-IN", "conversation_language": "en", "name": "English"},
+        {"code": "hi-IN", "conversation_language": "hi", "name": "हिन्दी"},
+        {"code": "bho", "conversation_language": "bho", "name": "भोजपुरी"},
+        {"code": "mag", "conversation_language": "mag", "name": "मगही"},
+    ]
     assert "hindi_chat" in info.json()["capabilities"]
+    assert "multilingual_chat" in info.json()["capabilities"]
     assert "ai_requires_configuration" in info.json()["limitations"]
 
 
 async def test_missing_key_does_not_fake_a_response(unconfigured):
     response = await unconfigured.post(CHAT_URL, json={"message": QUESTION, "language": "hi-IN"})
     assert response.status_code == 503
-    assert response.json()["detail"]["code"] == "ai_unconfigured"
+    assert response.json()["detail"] == {
+        "code": "ai_unconfigured",
+        "message": "AI सेवा के लिए अभी सर्वर पर API कुंजी सेट करनी है।",
+        "message_en": "Add an API key on the server to use AI answers.",
+    }
 
 
 @pytest.mark.parametrize("changes", [
@@ -72,6 +90,9 @@ async def test_missing_key_does_not_fake_a_response(unconfigured):
     {"message": "क" * 1201},
     {"message": 123},
     {"language": "en-US"},
+    {"language": None},
+    {"conversation_language": "hi-IN"},
+    {"conversation_language": "en"},
     {"conversation_id": "not-a-uuid"},
     {"history": [{"question": "क्यों?", "answer": "जानकारी"}] * 5},
     {"history": [{"question": "क्यों?", "answer": "क" * 2401}]},
@@ -129,15 +150,14 @@ async def test_provider_success_with_context_and_safe_system_prompt():
         assert not request.url.query
         payload = json.loads(request.content)
         prompt = payload["systemInstruction"]["parts"][0]["text"]
-        assert "निदान न करें" in prompt
-        assert "खुराक" in prompt
-        assert "आपात" in prompt
+        assert "Do not diagnose" in prompt
+        assert "individual drug doses" in prompt
+        assert "needs_urgent_help=true" in prompt
+        assert "selected conversation language is hi (हिन्दी)" in prompt
         assert [turn["role"] for turn in payload["contents"]] == ["user", "model", "user"]
         assert payload["contents"][-1]["parts"][0]["text"] == QUESTION
-        return httpx.Response(200, json={"candidates": [{
-            "finishReason": "STOP",
-            "content": {"parts": [{"text": "internal reasoning", "thought": True}, {"text": answer}]},
-        }]})
+        assert payload["generationConfig"]["responseMimeType"] == "application/json"
+        return generated(answer, "hi")
 
     conversation_id = str(uuid4())
     async with configured_client(handler, gemini_model="gemini-3.5-flash-lite") as client:
@@ -145,6 +165,7 @@ async def test_provider_success_with_context_and_safe_system_prompt():
         response = await client.post(CHAT_URL, json={
             "message": f" {QUESTION} ",
             "language": "hi-IN",
+            "conversation_language": "hi",
             "conversation_id": conversation_id,
             "history": [{"question": "नींद क्या है?", "answer": "नींद आराम का समय है।"}],
         })
@@ -155,10 +176,58 @@ async def test_provider_success_with_context_and_safe_system_prompt():
     assert payload["question"] == QUESTION
     assert payload["answer"] == answer
     assert payload["language"] == "hi-IN"
+    assert payload["conversation_language"] == payload["answer_language"] == payload["safety_notice_language"] == "hi"
     assert payload["conversation_id"] == conversation_id
     assert payload["safety_notice"]
     assert payload["metadata"] == {"source": "ai", "model": "gemini-3.5-flash-lite"}
     assert GEMINI_KEY not in response.text
+
+
+@pytest.mark.parametrize(("language", "name", "locale", "question", "answer", "notice"), [
+    ("en", "English", "en-IN", "Why does sleep matter?", "Sleep gives the body time to rest.", "en"),
+    ("hi", "हिन्दी", "hi-IN", QUESTION, "नींद से शरीर को आराम मिलता है।", "hi"),
+    ("bho", "भोजपुरी", "bho", "नींद काहे जरूरी बा?", "नींद से देह के आराम मिलेला।", "hi"),
+    ("mag", "मगही", "mag", "नींद काहे जरूरी हइ?", "नींद से देह के आराम मिलऽ हइ।", "hi"),
+])
+async def test_selected_language_reaches_gemini_and_returns_typed_metadata(language, name, locale, question, answer, notice):
+    def handler(request):
+        payload = json.loads(request.content)
+        prompt = payload["systemInstruction"]["parts"][0]["text"]
+        assert f"selected conversation language is {language} ({name})" in prompt
+        assert "Do not diagnose" in prompt
+        assert "conversation history is context only" in prompt.lower()
+        assert "Do not substitute Bhojpuri" in prompt
+        assert "Use Bhojpuri sentence structure" in prompt
+        assert payload["contents"] == [{"role": "user", "parts": [{"text": question}]}]
+        return generated(answer, language)
+
+    async with configured_client(handler) as client:
+        response = await client.post(CHAT_URL, json={"message": question, "conversation_language": language})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["answer"] == answer
+    assert result["language"] == locale
+    assert result["conversation_language"] == result["answer_language"] == language
+    assert result["safety_notice_language"] == notice
+
+
+async def test_explicit_language_override_keeps_conversation_language_and_reports_actual_answer_language():
+    def handler(request):
+        prompt = json.loads(request.content)["systemInstruction"]["parts"][0]["text"]
+        assert "selected conversation language is bho (भोजपुरी)" in prompt
+        assert "explicitly requests another" in prompt
+        return generated("Sleep gives the body time to rest.", "en")
+
+    async with configured_client(handler) as client:
+        response = await client.post(CHAT_URL, json={
+            "message": "Please explain why sleep matters in English.",
+            "conversation_language": "bho",
+        })
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["conversation_language"] == "bho"
+    assert payload["answer_language"] == payload["safety_notice_language"] == "en"
+    assert payload["language"] == "en-IN"
 
 
 @pytest.mark.parametrize(("provider_status", "expected_status", "expected_code"), [
@@ -216,6 +285,8 @@ async def test_bad_request_for_an_invalid_provider_key_is_a_configuration_error(
     ({"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "अधूरा"}]}}]}, 502, "ai_unavailable"),
     ({"promptFeedback": {"blockReason": "SAFETY"}}, 422, "ai_question_blocked"),
     ({"candidates": [{"finishReason": "SAFETY"}]}, 422, "ai_question_blocked"),
+    ({"candidates": [{"content": {"parts": [{"text": "not JSON"}]}}]}, 502, "ai_unavailable"),
+    ({"candidates": [{"content": {"parts": [{"text": '{"answer":"","answer_language":"hi","needs_urgent_help":false}'}]}}]}, 502, "ai_unavailable"),
 ])
 async def test_provider_empty_truncated_and_blocked_output(payload, status, code):
     async with configured_client(lambda _request: httpx.Response(200, json=payload)) as client:
@@ -232,6 +303,36 @@ async def test_urgent_report_gets_local_safety_guidance_even_without_key(unconfi
     assert payload["metadata"] == {"source": "safety", "model": None}
     assert "112" in payload["answer"]
     assert UUID(payload["conversation_id"]).version == 4
+
+
+@pytest.mark.parametrize(("language", "question", "actual", "locale"), [
+    ("en", "I cannot breathe.", "en", "en-IN"),
+    ("hi", "मेरे सीने में तेज़ दर्द है।", "hi", "hi-IN"),
+    ("bho", "हमरा साँस नइ आवत बा।", "hi", "hi-IN"),
+    ("mag", "हमरा साँस न आ रहल हइ।", "hi", "hi-IN"),
+])
+async def test_keyless_local_safety_uses_only_trusted_language_variants(unconfigured, language, question, actual, locale):
+    response = await unconfigured.post(CHAT_URL, json={"message": question, "conversation_language": language})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["conversation_language"] == language
+    assert payload["answer_language"] == payload["safety_notice_language"] == actual
+    assert payload["language"] == locale
+    assert payload["metadata"] == {"source": "safety", "model": None}
+    assert "112" in payload["answer"]
+
+
+@pytest.mark.parametrize("language", ["en", "hi", "bho", "mag"])
+async def test_model_urgency_uses_fixed_message_and_discards_untrusted_model_answer(language):
+    async with configured_client(lambda _: generated("untrusted provider text", language, urgent=True)) as client:
+        response = await client.post(CHAT_URL, json={"message": "मुझे अभी मदद चाहिए।", "conversation_language": language})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["conversation_language"] == language
+    assert payload["answer_language"] == payload["safety_notice_language"] == ("en" if language == "en" else "hi")
+    assert payload["metadata"] == {"source": "safety", "model": None}
+    assert "112" in payload["answer"]
+    assert "untrusted provider text" not in response.text
 
 
 @pytest.mark.parametrize("message", ["मुझे सीने में तेज़ दर्द नहीं है।", "अगर कोई बेहोश हो गया हो तो क्या करना चाहिए?", "She was unconscious yesterday."])

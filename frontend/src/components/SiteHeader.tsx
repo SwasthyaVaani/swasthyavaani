@@ -1,51 +1,90 @@
-import { Activity, ChevronDown, Languages, Menu, X } from 'lucide-react'
-import { useState } from 'react'
+import { Activity, ChevronDown, Globe2, Menu, MessageCircle, Settings, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { websiteCopy } from '../i18n/copy'
+import { LANGUAGES, UI_LANGUAGES } from '../preferences/config'
+import type { ConversationLanguage, UiLanguage } from '../preferences/config'
+import { usePreferences } from '../preferences/usePreferences'
 
-const navigation = [
-  { href: '#home', label: 'होम' },
-  { href: '#about', label: 'हमारे बारे में' },
-  { href: '#safety', label: 'सुरक्षा' },
-]
-
-export function Brand() {
+export function Brand({ label }: { label: string }) {
   return (
-    <a className="brand" href="#home" aria-label="स्वास्थ्यवाणी होम">
-      <Activity className="brand-mark" aria-hidden="true" />
+    <a className="brand" href="#home" aria-label={label}>
+      <span className="brand-mark"><Activity size={21} strokeWidth={2.2} aria-hidden="true" /></span>
       <span lang="en">Swasthya<span>Vaani</span></span>
     </a>
   )
 }
 
-export function SiteHeader() {
+export function SiteHeader({ onOpenSettings }: { onOpenSettings: () => void }) {
+  const { preferences, updatePreferences } = usePreferences()
+  const copy = websiteCopy[preferences.uiLanguage]
   const [menuOpen, setMenuOpen] = useState(false)
+  const [activeSection, setActiveSection] = useState(window.location.hash || '#home')
+  const navigation = [
+    { href: '#home', label: copy.home },
+    { href: '#about', label: copy.about },
+    { href: '#safety', label: copy.safety },
+  ]
+
+  useEffect(() => {
+    function updateSection() {
+      setActiveSection(window.location.hash || '#home')
+    }
+
+    window.addEventListener('hashchange', updateSection)
+    return () => window.removeEventListener('hashchange', updateSection)
+  }, [])
 
   return (
-    <header className="site-header" id="home">
+    <header className="site-header">
       <div className="shell header-inner">
-        <Brand />
-        <nav aria-label="मुख्य नेविगेशन" className={menuOpen ? 'site-nav is-open' : 'site-nav'} id="main-nav">
-          {navigation.map(({ href, label }) => (
-            <a href={href} key={href} onClick={() => setMenuOpen(false)}>{label}</a>
-          ))}
-        </nav>
+        <Brand label={copy.brandHome} />
+        <div className={menuOpen ? 'header-panel is-open' : 'header-panel'} id="header-panel">
+          <nav aria-label={copy.nav} className="site-nav">
+            {navigation.map(({ href, label }) => (
+              <a href={href} key={href} aria-current={activeSection === href ? 'location' : undefined}
+                onClick={() => setMenuOpen(false)}>{label}</a>
+            ))}
+          </nav>
+          <div className="header-languages">
+            <label className="language-control">
+              <Globe2 size={16} aria-hidden="true" />
+              <span className="sr-only">{copy.websiteLanguage}</span>
+              <select value={preferences.uiLanguage} title={copy.websiteLanguage}
+                onChange={(event) => updatePreferences({ uiLanguage: event.target.value as UiLanguage })}>
+                {Object.entries(UI_LANGUAGES).map(([value, label]) => (
+                  <option key={value} value={value} lang={value}>{label}</option>
+                ))}
+              </select>
+              <ChevronDown className="language-chevron" size={13} aria-hidden="true" />
+            </label>
+            <label className="language-control conversation-language-control">
+              <MessageCircle size={16} aria-hidden="true" />
+              <span className="sr-only">{copy.conversationLanguage}</span>
+              <select value={preferences.conversationLanguage} title={copy.conversationLanguage}
+                onChange={(event) => updatePreferences({ conversationLanguage: event.target.value as ConversationLanguage })}>
+                {Object.entries(LANGUAGES).map(([value, { label, locale }]) => (
+                  <option key={value} value={value} lang={locale}>{label}</option>
+                ))}
+              </select>
+              <ChevronDown className="language-chevron" size={13} aria-hidden="true" />
+            </label>
+          </div>
+        </div>
         <div className="header-controls">
-          <label className="language-control">
-            <Languages size={17} aria-hidden="true" />
-            <span className="sr-only">भाषा</span>
-            <select defaultValue="hi-IN">
-              <option value="hi-IN">हिंदी</option>
-            </select>
-            <ChevronDown className="language-chevron" size={14} aria-hidden="true" />
-          </label>
+          <button className="icon-button settings-trigger" type="button"
+            aria-label={copy.settings} title={copy.settings} aria-haspopup="dialog"
+            onClick={() => { setMenuOpen(false); onOpenSettings() }}>
+            <Settings size={20} aria-hidden="true" />
+          </button>
           <button
-            className="mobile-menu icon-button"
+            className="icon-button mobile-menu"
             type="button"
-            aria-label={menuOpen ? 'मेनू बंद करें' : 'मेनू खोलें'}
-            aria-controls="main-nav"
+            aria-label={menuOpen ? copy.closeMenu : copy.openMenu}
+            aria-controls="header-panel"
             aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(!menuOpen)}
+            onClick={() => setMenuOpen((open) => !open)}
           >
-            {menuOpen ? <X size={22} /> : <Menu size={22} />}
+            {menuOpen ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
           </button>
         </div>
       </div>

@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.schemas.chat import LanguageCode
+from app.schemas.language import AnswerLocale, ConversationLanguage
 
 
 class ServiceAvailability(BaseModel):
@@ -16,7 +16,8 @@ class HealthResponse(BaseModel):
 
 
 class ImplementedLanguage(BaseModel):
-    code: LanguageCode
+    code: AnswerLocale
+    conversation_language: ConversationLanguage
     name: str
 
 

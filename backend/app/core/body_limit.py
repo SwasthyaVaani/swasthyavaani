@@ -22,9 +22,7 @@ class ChatBodyLimit:
         content_length = Headers(scope=scope).get("content-length")
         if content_length is not None:
             if not content_length.isascii() or not content_length.isdecimal() or len(content_length) > 18:
-                await error_response(400, "invalid_request", "अनुरोध का आकार मान्य नहीं है।")(
-                    scope, receive, send
-                )
+                await error_response(400, "invalid_request")(scope, receive, send)
                 return
             if int(content_length) > self.max_bytes:
                 await self.reject(scope, receive, send)
@@ -55,6 +53,4 @@ class ChatBodyLimit:
         await self.app(scope, receive_body, send)
 
     async def reject(self, scope: Scope, receive: Receive, send: Send) -> None:
-        await error_response(413, "request_too_large", "इस अनुरोध का आकार बहुत बड़ा है।")(
-            scope, receive, send
-        )
+        await error_response(413, "request_too_large")(scope, receive, send)

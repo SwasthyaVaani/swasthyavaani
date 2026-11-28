@@ -1,13 +1,28 @@
 import re
 import unicodedata
 
-SAFETY_NOTICE = "यह सामान्य स्वास्थ्य जानकारी है। व्यक्तिगत सलाह के लिए योग्य स्वास्थ्यकर्मी से बात करें।"
+from app.schemas.language import ConversationLanguage, SafetyLanguage
+
+SAFETY_NOTICES: dict[SafetyLanguage, str] = {
+    "en": "This is general health information. Talk to a qualified health professional for individual advice.",
+    "hi": "यह सामान्य स्वास्थ्य जानकारी है। व्यक्तिगत सलाह के लिए योग्य स्वास्थ्यकर्मी से बात करें।",
+}
 
 # India's Emergency Response Support System: https://www.mha.gov.in/emergency-response-support-system-erss
-EMERGENCY_ANSWER = (
-    "यह आपात स्थिति हो सकती है। अभी अपने स्थानीय आपातकालीन नंबर पर कॉल करें। "
-    "अगर आप भारत में हैं, तो 112 पर कॉल करें। इस चैट के जवाब का इंतज़ार न करें।"
-)
+EMERGENCY_ANSWERS: dict[SafetyLanguage, str] = {
+    "en": (
+        "This may be an emergency. Call your local emergency number now. "
+        "If you are in India, call 112. Do not wait for a reply from this chat."
+    ),
+    "hi": (
+        "यह आपात स्थिति हो सकती है। अभी अपने स्थानीय आपातकालीन नंबर पर कॉल करें। "
+        "अगर आप भारत में हैं, तो 112 पर कॉल करें। इस चैट के जवाब का इंतज़ार न करें।"
+    ),
+}
+
+
+def safety_language_for(language: ConversationLanguage) -> SafetyLanguage:
+    return "en" if language == "en" else "hi"
 
 # Match a limited set of acute reports. These are signals to escalate, not clinical criteria.
 URGENT_PATTERNS = (
@@ -19,7 +34,8 @@ URGENT_PATTERNS = (
         r"(?:सीने|छाती)\s+में\s+(?:(?:अचानक\s+)?(?:बहुत\s+)?तेज़?\s+दर्द|अचानक\s+दर्द|दर्द\s+(?:बहुत\s+)?तेज़?)"
     ),
     re.compile(r"बेहोश\s+(?:हो\s+ग(?:ई|या|ए|ये)|ह(?:ैं|ै))"),
-    re.compile(r"(?<![\w])(?:can(?:not|'t) breathe|not breathing|severe chest pain|unconscious)(?![\w])"),
+    re.compile(r"\b(?:can(?:not|'t| barely) breathe|not breathing|severe chest pain|unconscious)\b"),
+    re.compile(r"स[ाँं]+स\s+(?:ना|नइ|न)\s+(?:आवत|आ\s+रहल)(?=[\s,]|$)"),
     re.compile(
         r"\bsa+a?ns\s+(?:nahi+n?\s+aa|le\s+nahi+n?\s+pa|lene\s+me(?:in)?\s+(?:dikkat|taklif))(?![a-z])"
     ),

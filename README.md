@@ -1,16 +1,14 @@
 # SwasthyaVaani · स्वास्थ्यवाणी
 
-SwasthyaVaani is a Hindi-first voice assistant for general healthcare information. It gives Hindi-speaking adults and caregivers a way to ask questions in everyday language and read or listen to the answer. The MVP supports Hindi (`hi-IN`). Additional Indian languages and dialects are planned.
+SwasthyaVaani is a general health information assistant for adults and caregivers. Read the website in English or Hindi. Ask questions in English, Hindi, Bhojpuri, or Magahi. The interface starts in English with Hindi selected for conversation.
 
-![SwasthyaVaani desktop interface](docs/images/desktop.png)
-
-[Mobile preview](docs/images/mobile.png)
+Open **Settings** to choose Light, Dark, or System, select one of four colour palettes, pick a voice, and adjust text size, contrast, or motion. Preferences stay on this device. Drafts and conversation history stay in the current tab.
 
 ## How it works
 
-1. Press the microphone and speak in Hindi, or type a question.
+1. Choose a conversation language independently of the website language. Type a question, or use the microphone when recognition is available.
 2. Review and edit the transcript before sending it.
-3. Read the answer, listen with an available Hindi voice, or copy it.
+3. Read or copy the answer. If your device offers a compatible voice, play, pause, resume, stop, or replay it.
 4. Ask a follow-up or clear the conversation.
 
 The app keeps the conversation in the open tab. The backend provides a clearly labeled emergency message for a limited set of urgent reports. General AI answers require a configured Gemini Developer API key.
@@ -22,7 +20,7 @@ flowchart LR
   F -->|Reviewed text and bounded context| A[FastAPI]
   A -->|General educational requests| G[Gemini Developer API]
   A -->|Matching acute reports| S[Emergency guidance rules]
-  A -->|Hindi answer or service status| F
+  A -->|Answer with language metadata or service status| F
 ```
 
 ## Run with Docker
@@ -76,20 +74,33 @@ Open [the Vite development server](http://localhost:5173). Vite forwards `/api` 
 (cd frontend && npm run test:e2e)
 ```
 
-Browser tests expect the Compose app on port 8080. Set `E2E_BASE_URL` for a different preview URL or `E2E_CHROME_PATH` for a locally installed Chromium-compatible browser. The suite exercises the real API's unconfigured and emergency paths and uses test doubles for speech events and a successful provider answer. The [demo script](docs/demo-script.md) covers the live smoke test with a configured key and a supported device.
+Browser tests expect the Compose app on port 8080. Set `E2E_BASE_URL` for a different preview URL or `E2E_CHROME_PATH` for a locally installed Chromium-compatible browser. The browser regression suite uses fixtures for speech and provider output. Live Gemini and browser speech were exercised separately.
+
+## Voice compatibility
+
+| Conversation | Typed Gemini chat | Browser speech |
+| --- | --- | --- |
+| English | `en` | Recognition and playback exercised in Chrome on macOS. Voice selection prefers `en-IN`. |
+| हिन्दी | `hi` | `hi-IN` recognition and playback exercised in Chrome on macOS. |
+| भोजपुरी | `bho` | Recognition requires confirmed on-device support for `bho`. The tested Chrome environment used typed input. Playback prefers a matching voice, with optional Hindi approximation. |
+| मगही | `mag` | Recognition requires confirmed on-device support for `mag`. The tested Chrome environment used typed input. Playback prefers a matching voice, with optional Hindi approximation. |
+
+The browser exposed English and Hindi voices during testing. Hindi playback for Bhojpuri and Magahi requires opt-in and is labelled as an approximation. Gemini returned live text in all four modes. Bhojpuri and Magahi fluency still needs review by speakers. [Web Speech API specification](https://wicg.github.io/speech-api/)
+
+For a future dialect speech service, BHASHINI lists Bhojpuri ASR models, and IISc's SraVaani model card documents Bhojpuri and Magahi benchmarks and self-hosting options. Production selection would require evaluating recordings from target users and reviewing data terms, deployment cost, and accuracy. [BHASHINI model catalog](https://bhashini-developer-portal.bhashini.co.in/docs/get-started/models) · [SraVaani model card](https://huggingface.co/ARTPARK-IISc/SraVaani-1.0)
 
 ### Troubleshooting
 
 - **No AI answers** · Check `/api/v1/health`. `configured` means a key is present. Provider errors can still occur with a configured key. Correct the key or model, then restart the backend.
-- **Microphone unavailable** · Try on `localhost` or HTTPS in a browser that exposes Web Speech recognition. Check site permissions and the selected microphone. The composer accepts typed Hindi whenever speech is unavailable.
-- **Playback unavailable** · The browser must expose a Hindi voice. Check the operating system’s voice settings or read the on-screen answer.
+- **Microphone unavailable** · Try on `localhost` or HTTPS in a browser that exposes Web Speech recognition. Check site permissions and the selected microphone. Every conversation language supports typed input.
+- **Playback unavailable** · The browser must expose a matching voice. Check the operating system’s voice settings, enable the labelled Hindi approximation for Bhojpuri or Magahi, or read the answer.
 - **Ports already in use** · Change `FRONTEND_PORT` and `BACKEND_PORT` in `.env`. The frontend still routes through its own origin.
 
 ## Safety and privacy
 
 SwasthyaVaani provides general educational information. A qualified clinician or pharmacist should guide individual diagnosis, treatment, and medication decisions. In an emergency, contact local emergency services immediately. The emergency rules cover a limited set of phrases and cannot assess urgency reliably. [Safety and privacy details](docs/security-and-safety.md)
 
-The app has no accounts or conversation database. Browser speech services may process microphone audio. The API receives the submitted text and up to four prior AI turns. For general answers, Gemini processes that text under its data terms. Keep names, contact details, and identifying health records out of prompts. [Gemini API terms](https://aistudio.google.com/docs/terms#data-use-unpaid)
+The app has no accounts or conversation database. Browser speech services may process microphone audio. The API receives the submitted text and up to four prior AI turns for the selected conversation language. For general answers, Gemini processes that text under its data terms. Keep names, contact details, and identifying health records out of prompts. [Gemini API terms](https://aistudio.google.com/docs/terms#data-use-unpaid)
 
 ## Repository guide
 
@@ -100,6 +111,6 @@ The app has no accounts or conversation database. Browser speech services may pr
 | `docker-compose.yml` | Local web and API services with health checks |
 | `docs/` | [Architecture](docs/architecture.md), [API](docs/api-documentation.md), [Safety](docs/security-and-safety.md), [Hackathon requirements](docs/hackathon-requirements.md), [Demo script](docs/demo-script.md), [Pitch PDF](docs/SwasthyaVaani-Pitch.pdf), and [Delivery report](docs/delivery-report.md) |
 
-Future work includes testing Hindi across more browsers and accents, evaluating more Indian languages with native speakers, and testing provider behavior and privacy requirements before wider use.
+The [desktop capture](docs/images/desktop.png), [mobile capture](docs/images/mobile.png), and pitch materials document the original Round 2 submission.
 
 [MIT License](LICENSE)
