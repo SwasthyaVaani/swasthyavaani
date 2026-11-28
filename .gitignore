@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Frontend and local configuration
+node_modules/
+.env.*
+!.env.example
+*.local
+.DS_Store
+playwright-report/
+test-results/
