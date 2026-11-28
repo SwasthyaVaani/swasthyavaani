@@ -10,34 +10,36 @@ sequenceDiagram
     participant API as FastAPI
     participant Gemini as Gemini Developer API
     Person->>UI: Press microphone
-    UI->>Speech: Start hi-IN recognition
+    UI->>Speech: Start recognition with the selected language tag
     Speech-->>UI: Recognition state and transcript
-    Person->>UI: Review or type Hindi question and submit
+    Person->>UI: Review or type the question and submit
     UI->>API: POST /api/v1/chat
     alt A priority phrase matches
         API-->>UI: Emergency safety message
     else Key absent
         API-->>UI: 503 with ai_unconfigured
     else General question with key
-        API->>Gemini: System prompt, message and bounded context
-        Gemini-->>API: Generated text or provider error
+        API->>Gemini: Safety policy, selected language style, and bounded context
+        Gemini-->>API: Structured answer and urgency or provider error
         API-->>UI: Validated answer or sanitized error
     end
-    opt Person selects playback and Hindi voice is available
+    opt Person selects playback and a compatible voice is available
         Person->>UI: Play response
-        UI->>Speech: Speak in Hindi
+        UI->>Speech: Speak with a voice for the actual reply language
     end
 ```
 
 ## Frontend
 
-`useHealthChat` owns the draft, conversation, current request and retry state. Its fetch adapter uses same-origin `/api` paths. Successful AI answers contribute up to four previous turns to the next request. Emergency guidance turns are visible in history and excluded from provider context. An in-flight guard prevents repeat submissions and clearing the conversation aborts the active client request.
+The preferences provider loads appearance, website language, conversation language, voice, and accessibility settings from local storage. A small script applies saved appearance in the document head before React loads. System mode tracks OS colour changes. Shared CSS tokens style the app and Settings drawer in each theme and palette.
 
-`useVoice` coordinates the browser adapters. Recognition starts from a user gesture, uses `hi-IN`, and switches to listening on the browser's start event. Modern Chrome passes the permitted microphone track explicitly and releases it when the capture ends or is canceled. Older implementations manage microphone capture through the recognizer. Interim text is provisional. The final transcript lands in the editable composer and requires a separate send action. Synthesis prefers a local `hi-IN` voice, then a matching remote or alternative Hindi voice. Playback can be stopped, and a new playback request cancels the previous one.
+`useHealthChat` owns drafts, the conversation, request state, and retries. The fetch adapter uses same-origin `/api` paths. Each conversation language has its own draft and ID. A request sends up to four successful AI turns for that language. Safety guidance remains visible in the history and stays out of provider context. An in-flight guard prevents repeat submissions. Clearing the conversation aborts the active client request.
+
+`useVoice` starts recognition from a user gesture and switches to listening on the browser's start event. Modern Chrome passes the permitted microphone track explicitly and releases it when capture ends or is cancelled. Older implementations manage capture through the recognizer. Bhojpuri and Magahi use their exact tags when the browser confirms on-device recognition, otherwise the user can type. Final transcripts land in the editable composer for review. Playback prefers matching voices, uses the actual reply language, and offers a labelled Hindi approximation for dialect replies when the person enables it. A new playback request cancels the previous one.
 
 ## Backend
 
-FastAPI routes expose health, product information, and chat. Request and response models constrain the API shape, language and sizes. A bounded emergency phrase matcher routes selected current reports to a static, labeled safety message. Other requests go to Gemini with a separate system prompt for plain Hindi educational answers. The server sanitizes validation and provider errors. The health response reports configuration presence rather than upstream availability.
+FastAPI routes expose health, product information, and chat. Request and response models constrain the API shape, language, and sizes. A bounded phrase matcher routes selected acute reports to fixed English or Hindi emergency guidance. Other requests go to Gemini with the shared health policy and the selected language's style instructions. A model urgency flag can also trigger the fixed guidance. The API distinguishes the requested language, actual answer language, and safety notice language. It sanitizes errors and reports key configuration in the health response.
 
 ## Deployment
 

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Request
 
 from app.core.config import PRODUCT_NAME, VERSION, Settings
 from app.schemas.status import HealthResponse, ImplementedLanguage, InfoResponse, ServiceAvailability
+from app.services.languages import LANGUAGES
 
 router = APIRouter(tags=["service"])
 
@@ -21,9 +22,15 @@ async def info() -> InfoResponse:
     return InfoResponse(
         product=PRODUCT_NAME,
         version=VERSION,
-        languages=[ImplementedLanguage(code="hi-IN", name="हिन्दी")],
-        capabilities=["hindi_chat", "session_context", "emergency_guidance", "browser_voice", "typed_input"],
+        languages=[
+            ImplementedLanguage(code=entry.locale, name=entry.name, conversation_language=language)
+            for language, entry in LANGUAGES.items()
+        ],
+        capabilities=[
+            "hindi_chat", "multilingual_chat", "session_context", "emergency_guidance", "browser_voice", "typed_input",
+        ],
         limitations=[
-            "general_information_only", "hindi_only", "browser_voice_support_varies", "ai_requires_configuration",
+            "general_information_only", "browser_voice_support_varies", "ai_requires_configuration",
+            "trusted_safety_languages_en_hi",
         ],
     )
