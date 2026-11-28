@@ -16,6 +16,11 @@ declare global {
       playedVoice: string
       isSpeaking: boolean
     }
+    microphoneTest: {
+      resolvePermission?: () => void
+      trackStopped: boolean
+      recognitionStarted: boolean
+    }
   }
 }
 
@@ -103,6 +108,30 @@ for (const scenario of ['denied', 'unsupported', 'empty'] as const) {
     await expect(submit(page)).toBeEnabled()
   })
 }
+
+test('canceling a pending microphone request releases a late audio track', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.microphoneTest = { trackStopped: false, recognitionStarted: false }
+    Object.defineProperty(window, 'SpeechRecognition', { value: class {
+      static available() {}
+      start() { window.microphoneTest.recognitionStarted = true }
+      abort() {}
+    } })
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: () => new Promise((resolve) => {
+      window.microphoneTest.resolvePermission = () => resolve({
+        getAudioTracks: () => [{ stop: () => { window.microphoneTest.trackStopped = true } }],
+      })
+    }) })
+  })
+  await page.goto('/')
+  await composer(page).fill(question)
+  await page.getByRole('button', { name: 'माइक चालू करें' }).click()
+  await page.getByRole('button', { name: 'अनुमति का इंतज़ार रद्द करें' }).click()
+  await page.evaluate(() => window.microphoneTest.resolvePermission?.())
+  await expect.poll(() => page.evaluate(() => window.microphoneTest.trackStopped)).toBe(true)
+  expect(await page.evaluate(() => window.microphoneTest.recognitionStarted)).toBe(false)
+  await expect(composer(page)).toHaveValue(question)
+})
 
 test('voice review, loading, Hindi playback, history, and clear with test fixtures', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])

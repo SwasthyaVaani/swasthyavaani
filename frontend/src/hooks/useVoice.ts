@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { canRecognizeSpeech, createSpeechRecognition, recognitionErrorMessage } from '../services/speechRecognition'
+import {
+  canRecognizeSpeech, createSpeechRecognition, microphoneErrorMessage, recognitionErrorMessage, requestMicrophoneTrack,
+} from '../services/speechRecognition'
 import type { SpeechRecognitionSession } from '../services/speechRecognition'
 import { createHindiUtterance, findHindiVoice } from '../services/speechSynthesis'
 
@@ -15,6 +17,7 @@ interface Capture {
   session: SpeechRecognitionSession
   startedAt: number | null
   timer: number | undefined
+  track?: MediaStreamTrack
 }
 
 const INITIAL_MIC: RecognitionState = canRecognizeSpeech() ? 'idle' : 'unsupported'
@@ -27,6 +30,7 @@ function disposeCapture(capture: Capture, abort: boolean) {
   session.onerror = null
   session.onend = null
   if (abort) session.abort()
+  capture.track?.stop()
 }
 
 export function useVoice(options: VoiceOptions) {
@@ -151,10 +155,25 @@ export function useVoice(options: VoiceOptions) {
     active.timer = window.setTimeout(() => {
       failCapture(active, 'माइक की अनुमति का इंतज़ार पूरा हुआ। फिर कोशिश करें या सवाल टाइप करें।')
     }, 45000)
-    try {
-      session.start()
-    } catch {
-      failCapture(active, recognitionErrorMessage('start-failed'), false)
+    function startSession(track?: MediaStreamTrack) {
+      if (capture.current !== active) {
+        track?.stop()
+        return
+      }
+      active.track = track
+      try {
+        if (track) active.session.start(track)
+        else active.session.start()
+      } catch {
+        failCapture(active, recognitionErrorMessage('start-failed'), false)
+      }
+    }
+
+    const microphone = requestMicrophoneTrack()
+    if (microphone) {
+      void microphone.then(startSession, (failure) => failCapture(active, microphoneErrorMessage(failure), false))
+    } else {
+      startSession()
     }
   }
 

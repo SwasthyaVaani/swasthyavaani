@@ -19,12 +19,15 @@ interface BrowserSpeechRecognition {
   onresult: ((event: SpeechResultEvent) => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
-  start(): void
+  start(audioTrack?: MediaStreamTrack): void
   stop(): void
   abort(): void
 }
 
-type SpeechConstructor = new () => BrowserSpeechRecognition
+interface SpeechConstructor {
+  new (): BrowserSpeechRecognition
+  available?: unknown
+}
 
 function speechConstructor() {
   const browser = window as Window & {
@@ -50,6 +53,28 @@ export function createSpeechRecognition() {
 }
 
 export type SpeechRecognitionSession = NonNullable<ReturnType<typeof createSpeechRecognition>>
+
+export function requestMicrophoneTrack() {
+  // Newer recognizers share the same capture track used by the browser permission flow.
+  // Older implementations still open the microphone when start() is called directly.
+  if (typeof speechConstructor()?.available !== 'function' || !navigator.mediaDevices?.getUserMedia) return
+  return navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+    const [track] = stream.getAudioTracks()
+    if (!track) throw new DOMException('No audio track', 'NotFoundError')
+    return track
+  })
+}
+
+export function microphoneErrorMessage(error: unknown) {
+  const errors: Record<string, string> = {
+    NotAllowedError: 'not-allowed',
+    NotFoundError: 'audio-capture',
+    NotReadableError: 'audio-capture',
+    AbortError: 'aborted',
+    SecurityError: 'not-allowed',
+  }
+  return recognitionErrorMessage(error instanceof Error ? errors[error.name] ?? 'start-failed' : 'start-failed')
+}
 
 export function recognitionErrorMessage(error: string) {
   const messages: Record<string, string> = {
