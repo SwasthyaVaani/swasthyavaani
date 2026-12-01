@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.dist-info/
+.env
+*.env.local
+
+# UV / pip cache
+/.cache
+/pip-cache
+
+# Docker
+.dockerenv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Binary audio (in-memory only, not persisted unless TTS_OUTPUT_DIR is set)
+*.mp3
